@@ -154,3 +154,26 @@ def save_caller(
         "last_interaction": now_iso,
         "created_at": created_at,
     }
+
+
+def unsubscribe_caller(
+    user_id: str, reason: str = "User requested opt-out", db_path: Path = DB_FILE
+) -> Dict[str, Any]:
+    """Marks a caller as unsubscribed from future outbound calls upon request."""
+    existing = get_caller(user_id, db_path)
+    name = existing.get("name", "User") if existing else "User"
+    lang = existing.get("language_preference", "English") if existing else "English"
+    facts = existing.get("facts", {}) if existing else {}
+
+    facts["unsubscribed"] = True
+    facts["unsubscribe_reason"] = reason
+    facts["unsubscribed_at"] = datetime.now(timezone.utc).isoformat()
+
+    return save_caller(
+        user_id=user_id,
+        name=name,
+        language_preference=lang,
+        facts=facts,
+        db_path=db_path,
+    )
+

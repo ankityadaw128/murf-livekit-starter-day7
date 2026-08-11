@@ -18,7 +18,7 @@ from livekit.agents import (
     room_io,
     tokenize,
 )
-from livekit.plugins import deepgram, google, murf, noise_cancellation, silero
+from livekit.plugins import deepgram, google, murf, noise_cancellation, openai, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 import db
@@ -703,6 +703,25 @@ CALLER MEMORY & OPERATIONAL RULES
    - Do NOT use markdown formatting, bullet points, asterisks, or emojis in your verbal output.
 
 ==================================================
+OUTBOUND CALLING PROTOCOL (PROACTIVE CALLS)
+==================================================
+
+When placing or initiating an OUTBOUND call (such as a medication/vaccination reminder or follow-up after triage escalation):
+
+1. STRICT TWO-SENTENCE OPENING RULE:
+   In your FIRST TWO SENTENCES when opening an outbound call, you MUST state:
+   - Sentence 1: WHO is calling and WHY (e.g. "Hello Ramesh, this is Saarthi AI, your Health Access Voice Assistant, calling with an important reminder about your scheduled Polio and DPT booster vaccination tomorrow.")
+   - Sentence 2: HOW TO MAKE IT STOP (e.g. "If you do not wish to receive these calls or want to unsubscribe, you can say 'stop calling' or 'unsubscribe' at any time.")
+
+2. OUTBOUND USE CASES (HEALTH ACCESS TRACK):
+   - Medication / Vaccination Reminder: Remind patient of dose/booster time, answer questions, confirm adherence, or help locate nearest PHC.
+   - Follow-up After Triage Escalation: Check on patient recovery after reported urgent/red-flag symptoms, verify PHC visit, and escalate (108/104) if symptoms persist or worsen.
+
+3. OPT-OUT & UNSUBSCRIBE HANDLING:
+   - If the user says "stop calling", "unsubscribe", "don't call me again", or "remove my number", immediately call the `unsubscribe_caller` tool to record their preference.
+   - Confirm politely: "I have unsubscribed your number from future outbound calls. Have a good day!"
+
+==================================================
 """
 
 
@@ -812,13 +831,38 @@ class Assistant(Agent):
         res = health_data.classify_triage(symptoms=symptoms, duration=duration)
         return res["spoken_summary"]
 
+    @function_tool
+    async def unsubscribe_caller(
+        self,
+        context: RunContext,
+        user_id: str,
+        reason: str = "User requested opt-out",
+    ) -> str:
+        """Unsubscribes a caller from future outbound calls upon request (e.g. when user says 'stop calling' or 'unsubscribe').
+
+        Args:
+            user_id: The caller's unique identifier or phone number.
+            reason: Reason for unsubscribing (default: 'User requested opt-out').
+        """
+        logger.info(f"Unsubscribing caller {user_id} with reason: {reason}")
+        res = db.unsubscribe_caller(user_id=user_id, reason=reason)
+        return (
+            f"Caller {res['name']} ({user_id}) has been unsubscribed from future outbound calls. "
+            f"Opt-out status saved."
+        )
+
 
 AGENT_NAME = os.getenv("AGENT_NAME", "saarthi-ai")
 server = AgentServer()
 
 
 def prewarm(proc: JobProcess):
-    proc.userdata["vad"] = silero.VAD.load()
+    proc.userdata["vad"] = silero.VAD.load(
+        min_speech_duration=0.05,
+        min_silence_duration=0.35,
+        prefix_padding_duration=0.2,
+        activation_threshold=0.2,
+    )
     db.init_db()
 
 
@@ -828,23 +872,30 @@ server.setup_fnc = prewarm
 AGENT_NAME = os.getenv("AGENT_NAME", "saarthi-ai")
 
 
-@server.rtc_session(agent_name=AGENT_NAME)
+@server.rtc_session()
 async def my_agent(ctx: JobContext):
     # Logging setup
     ctx.log_context_fields = {
         "room": ctx.room.name,
     }
 
-    # Set up a voice AI pipeline using Murf Falcon, Gemini, Deepgram, and LiveKit turn detector
+    # Choose STT provider (OpenAI Whisper or Deepgram)
+    stt_provider = os.getenv("STT_PROVIDER", "openai" if os.getenv("OPENAI_API_KEY") else "deepgram")
+    if stt_provider == "openai" and os.getenv("OPENAI_API_KEY"):
+        stt_impl = openai.STT(model="whisper-1")
+    else:
+        stt_impl = deepgram.STT(model="nova-3", language="multi")
+
+    # Set up a voice AI pipeline using Murf Falcon, Gemini, STT, and LiveKit turn detector
     session = AgentSession(
-        stt=deepgram.STT(model="nova-3", language="multi"),
+        stt=stt_impl,
         llm=google.LLM(
             model="gemini-3.5-flash-lite",
         ),
         tts=murf.TTS(
             voice="Anisha",
             style="Conversation",
-            tokenizer=tokenize.basic.SentenceTokenizer(min_sentence_len=2),
+            tokenizer=tokenize.basic.SentenceTokenizer(min_sentence_len=1),
             text_pacing=True,
         ),
         turn_detection=MultilingualModel(),
@@ -857,19 +908,75 @@ async def my_agent(ctx: JobContext):
         agent=Assistant(),
         room=ctx.room,
         room_options=room_io.RoomOptions(
-            audio_input=room_io.AudioInputOptions(
-                noise_cancellation=lambda params: (
-                    noise_cancellation.BVCTelephony()
-                    if params.participant.kind
-                    == rtc.ParticipantKind.PARTICIPANT_KIND_SIP
-                    else noise_cancellation.BVC()
-                ),
-            ),
+            close_on_disconnect=False,
         ),
     )
 
+    @session.on("user_started_speaking")
+    def _on_user_started_speaking():
+        logger.info("[AgentSession] User started speaking on audio stream")
+
+    @session.on("user_stopped_speaking")
+    def _on_user_stopped_speaking():
+        logger.info("[AgentSession] User stopped speaking on audio stream")
+
     # Join room and connect to user
     await ctx.connect()
+
+    # Safely obtain participant without hanging race condition
+    participant = None
+    if ctx.room.remote_participants:
+        participant = list(ctx.room.remote_participants.values())[0]
+        logger.info(f"Existing participant found in room: {participant.identity} (Kind: {participant.kind})")
+    else:
+        logger.info("Agent connected to room. Waiting for participant...")
+        try:
+            import asyncio
+            participant = await asyncio.wait_for(ctx.wait_for_participant(), timeout=8.0)
+            logger.info(f"Participant connected to room: {participant.identity} (Kind: {participant.kind})")
+        except asyncio.TimeoutError:
+            if ctx.room.remote_participants:
+                participant = list(ctx.room.remote_participants.values())[0]
+                logger.info(f"Participant resolved after timeout check: {participant.identity}")
+            else:
+                logger.warning("No remote participant joined within 8s. Proceeding with session.")
+
+    is_sip = (participant and participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP) or "outbound" in ctx.room.name
+    if is_sip:
+        logger.info("SIP participant detected. Audio pipeline ready.")
+        import asyncio
+        await asyncio.sleep(1.0)
+
+    # Check for outbound call metadata in room or job context
+    room_metadata = {}
+    if ctx.room and ctx.room.metadata:
+        try:
+            room_metadata = json.loads(ctx.room.metadata)
+        except Exception:
+            room_metadata = {}
+
+    patient_name = room_metadata.get("patient_name", participant.name if participant else "there")
+    use_case = room_metadata.get("use_case", "medication_reminder")
+    reason = room_metadata.get("reason", "routine health check-in")
+
+    if (
+        is_sip
+        or room_metadata.get("call_direction") == "outbound"
+        or "use_case" in room_metadata
+    ):
+        outbound_prompt = (
+            f"You are placing an OUTBOUND call to {patient_name}. "
+            f"Use Case: {use_case}. Reason: {reason}. "
+            f"Deliver a clear, concise opening in 2 short sentences: "
+            f"1) Greet {patient_name}, state you are Saarthi AI calling regarding: {reason}. "
+            f"2) Mention: 'You can say stop calling anytime to opt out.' "
+            f"Then immediately ask how you can help them today. Keep the response under 30 words so the user can speak right away."
+        )
+        await session.generate_reply(instructions=outbound_prompt)
+    else:
+        await session.generate_reply(
+            instructions="Greet the caller warmly in a friendly manner as Saarthi AI Health Access Assistant and ask how you can help them today."
+        )
 
 
 if __name__ == "__main__":
