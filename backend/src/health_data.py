@@ -1,6 +1,6 @@
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 logger = logging.getLogger("health_data")
 
@@ -16,7 +16,12 @@ HEALTH_FACILITIES = [
         "state": "Maharashtra",
         "address": "Nagar Road, Wagholi, Pune, Maharashtra 412207",
         "timings": "24x7 Emergency OPD, General OPD 8:00 AM - 2:00 PM",
-        "services": ["General OPD", "Maternal Care", "Child Immunization", "Basic Lab Tests"],
+        "services": [
+            "General OPD",
+            "Maternal Care",
+            "Child Immunization",
+            "Basic Lab Tests",
+        ],
         "phone": "+91-20-27050123",
         "emergency": "108",
     },
@@ -27,7 +32,12 @@ HEALTH_FACILITIES = [
         "state": "Maharashtra",
         "address": "Near Taluka Office, Haveli, Pune, Maharashtra 411002",
         "timings": "24x7 Emergency & Inpatient Care",
-        "services": ["24x7 Emergency", "Maternity & Delivery", "Minor Surgery", "Pharmacy"],
+        "services": [
+            "24x7 Emergency",
+            "Maternity & Delivery",
+            "Minor Surgery",
+            "Pharmacy",
+        ],
         "phone": "+91-20-24450987",
         "emergency": "108",
     },
@@ -38,7 +48,12 @@ HEALTH_FACILITIES = [
         "state": "Rajasthan",
         "address": "Main Market Road, Sanganer, Jaipur, Rajasthan 302029",
         "timings": "9:00 AM - 5:00 PM (Emergency 24x7)",
-        "services": ["OPD", "Vaccination", "Maternal Health", "Free Essential Medicines"],
+        "services": [
+            "OPD",
+            "Vaccination",
+            "Maternal Health",
+            "Free Essential Medicines",
+        ],
         "phone": "+91-141-2730111",
         "emergency": "108",
     },
@@ -60,7 +75,12 @@ HEALTH_FACILITIES = [
         "state": "Karnataka",
         "address": "Mysore Road, Kengeri Satellite Town, Bengaluru, Karnataka 560060",
         "timings": "8:00 AM - 4:00 PM",
-        "services": ["General Medicine", "Immunization", "Ante-natal Care", "Lab Services"],
+        "services": [
+            "General Medicine",
+            "Immunization",
+            "Ante-natal Care",
+            "Lab Services",
+        ],
         "phone": "+91-80-28485200",
         "emergency": "108",
     },
@@ -71,14 +91,20 @@ HEALTH_FACILITIES = [
         "state": "Maharashtra",
         "address": "Aundh Chest Hospital Campus, Aundh, Pune, Maharashtra 411027",
         "timings": "24x7 Emergency & Multi-specialty",
-        "services": ["24x7 ICU & Emergency", "General Surgery", "Pediatrics", "Blood Bank", "X-Ray & Ultrasound"],
+        "services": [
+            "24x7 ICU & Emergency",
+            "General Surgery",
+            "Pediatrics",
+            "Blood Bank",
+            "X-Ray & Ultrasound",
+        ],
         "phone": "+91-20-27280300",
         "emergency": "108",
     },
 ]
 
 
-def lookup_phc(location: str, district: str = "") -> Dict[str, Any]:
+def lookup_phc(location: str, district: str = "") -> dict[str, Any]:
     """Looks up nearby Primary Health Centres or hospitals.
 
     Handles missing matches out loud with explicit fallback guidance and dataset timestamp.
@@ -122,7 +148,7 @@ def lookup_phc(location: str, district: str = "") -> Dict[str, Any]:
     }
 
 
-def classify_triage(symptoms: Any, duration: str = "") -> Dict[str, Any]:
+def classify_triage(symptoms: Any, duration: str = "") -> dict[str, Any]:
     """Evaluates symptoms to determine triage level (EMERGENCY / RED, URGENT / YELLOW, ROUTINE / GREEN).
 
     Includes timestamp and non-diagnostic safety guidance.

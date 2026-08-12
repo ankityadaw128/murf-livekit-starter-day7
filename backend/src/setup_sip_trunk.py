@@ -10,7 +10,9 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).parent.parent / ".env.local", override=True)
 
 logger = logging.getLogger("sip_setup")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 
 
 async def setup_open_sip_rules():
@@ -39,7 +41,9 @@ async def setup_open_sip_rules():
                     ),
                 )
             )
-            logger.info(f"Successfully created Open SIP Dispatch Rule: {rule_resp.sip_dispatch_rule_id}")
+            logger.info(
+                f"Successfully created Open SIP Dispatch Rule: {rule_resp.sip_dispatch_rule_id}"
+            )
         except Exception as e:
             logger.warning(f"SIP Rule Creation Note: {e}")
 

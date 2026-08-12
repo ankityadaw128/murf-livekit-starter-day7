@@ -22,7 +22,6 @@ from dotenv import load_dotenv
 from livekit import api
 from livekit.api import CreateSIPParticipantRequest
 
-
 # ---------------------------------------------------------
 # Load environment variables
 # ---------------------------------------------------------
@@ -37,9 +36,7 @@ def required_env(name: str) -> str:
     value = os.getenv(name)
 
     if not value:
-        raise RuntimeError(
-            f"Missing {name}. Add it to backend/.env.local"
-        )
+        raise RuntimeError(f"Missing {name}. Add it to backend/.env.local")
 
     return value
 
@@ -47,6 +44,7 @@ def required_env(name: str) -> str:
 # ---------------------------------------------------------
 # Create outbound SIP call
 # ---------------------------------------------------------
+
 
 async def make_outbound_call(
     to_sip_uri: str,
@@ -70,7 +68,11 @@ async def make_outbound_call(
         api_secret=livekit_api_secret,
     )
 
-    clean_sip_to = to_sip_uri.replace("sip:", "").split("@")[0] if ("@" in to_sip_uri or "sip:" in to_sip_uri) else to_sip_uri
+    clean_sip_to = (
+        to_sip_uri.replace("sip:", "").split("@")[0]
+        if ("@" in to_sip_uri or "sip:" in to_sip_uri)
+        else to_sip_uri
+    )
 
     try:
         request = CreateSIPParticipantRequest(
@@ -94,7 +96,10 @@ async def make_outbound_call(
             room_name,
             to_sip_uri,
         )
-        logger.info("Agent worker is active and ready for participant connection in room '%s'.", room_name)
+        logger.info(
+            "Agent worker is active and ready for participant connection in room '%s'.",
+            room_name,
+        )
     finally:
         await lkapi.aclose()
 
@@ -102,6 +107,7 @@ async def make_outbound_call(
 # ---------------------------------------------------------
 # Command line interface
 # ---------------------------------------------------------
+
 
 def parse_args() -> argparse.Namespace:
 
@@ -134,10 +140,16 @@ def parse_args() -> argparse.Namespace:
 # Main
 # ---------------------------------------------------------
 
+
 async def main() -> None:
     import time
+
     args = parse_args()
-    room_name = args.room if args.room != "saarthi-ai-outbound" else f"saarthi_outbound_{int(time.time())}"
+    room_name = (
+        args.room
+        if args.room != "saarthi-ai-outbound"
+        else f"saarthi_outbound_{int(time.time())}"
+    )
 
     await make_outbound_call(
         to_sip_uri=args.to,
@@ -147,7 +159,6 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",

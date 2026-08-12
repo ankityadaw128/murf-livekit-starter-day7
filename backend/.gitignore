@@ -11,6 +11,8 @@ KMS
 .pytest_cache
 .ruff_cache
 *.db
+conversations.json
+escalations.json
 
 # Claude Code
 .claude/settings.local.json

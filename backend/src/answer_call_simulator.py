@@ -25,7 +25,9 @@ from livekit.api import AccessToken, VideoGrants
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env.local", override=True)
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("answer_simulator")
 
 
@@ -36,7 +38,9 @@ def get_env(name: str) -> str:
     return val
 
 
-async def run_receiver(room_name: str, identity: str, name: str, duration: int = 30) -> None:
+async def run_receiver(
+    room_name: str, identity: str, name: str, duration: int = 30
+) -> None:
     livekit_url = get_env("LIVEKIT_URL")
     api_key = get_env("LIVEKIT_API_KEY")
     api_secret = get_env("LIVEKIT_API_SECRET")
@@ -52,14 +56,22 @@ async def run_receiver(room_name: str, identity: str, name: str, duration: int =
     room = rtc.Room()
 
     @room.on("track_subscribed")
-    def on_track_subscribed(track: rtc.Track, publication: rtc.TrackPublication, participant: rtc.RemoteParticipant):
-        logger.info(f"Subscribed to track {track.sid} from {participant.identity} ({participant.name})")
+    def on_track_subscribed(
+        track: rtc.Track,
+        publication: rtc.TrackPublication,
+        participant: rtc.RemoteParticipant,
+    ):
+        logger.info(
+            f"Subscribed to track {track.sid} from {participant.identity} ({participant.name})"
+        )
         if track.kind == rtc.TrackKind.KIND_AUDIO:
             logger.info("Agent audio stream active! Listening to Saarthi AI...")
 
     @room.on("participant_connected")
     def on_participant_connected(participant: rtc.RemoteParticipant):
-        logger.info(f"Participant connected: {participant.identity} ({participant.name})")
+        logger.info(
+            f"Participant connected: {participant.identity} ({participant.name})"
+        )
 
     logger.info(f"Answering call in room '{room_name}' as {name} ({identity})...")
     await room.connect(livekit_url, token)
@@ -69,22 +81,25 @@ async def run_receiver(room_name: str, identity: str, name: str, duration: int =
     audio_source = rtc.AudioSource(48000, 1)
     track = rtc.LocalAudioTrack.create_audio_track("user_mic", audio_source)
     options = rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE)
-    publication = await room.local_participant.publish_track(track, options)
+    await room.local_participant.publish_track(track, options)
     logger.info("Microphone track published. Ready to speak with agent.")
 
     logger.info(f"Call in progress... will remain connected for {duration} seconds.")
-    
+
     # Send a brief audio pulse/speech simulation after 4 seconds
     await asyncio.sleep(4)
-    logger.info("Simulating speech response: 'Hello, I can hear you clearly. Thank you for the reminder.'")
-    
+    logger.info(
+        "Simulating speech response: 'Hello, I can hear you clearly. Thank you for the reminder.'"
+    )
+
     # Generate 1 second of 440Hz audio tone as audio frame test
     sample_rate = 48000
     samples_per_channel = 480
     import numpy as np
+
     t = np.linspace(0, 0.01, samples_per_channel, False)
     tone = (np.sin(2 * np.pi * 440 * t) * 10000).astype(np.int16)
-    
+
     for _ in range(100):  # ~1 second
         frame = rtc.AudioFrame(
             data=tone.tobytes(),
@@ -102,11 +117,22 @@ async def run_receiver(room_name: str, identity: str, name: str, duration: int =
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Answer Call Simulator for LiveKit Voice Agent")
-    parser.add_argument("--room", type=str, default="outbound_call_919876543210", help="LiveKit Room Name")
-    parser.add_argument("--identity", type=str, default="sip_patient_ankit", help="Participant Identity")
+    parser = argparse.ArgumentParser(
+        description="Answer Call Simulator for LiveKit Voice Agent"
+    )
+    parser.add_argument(
+        "--room",
+        type=str,
+        default="outbound_call_919876543210",
+        help="LiveKit Room Name",
+    )
+    parser.add_argument(
+        "--identity", type=str, default="sip_patient_ankit", help="Participant Identity"
+    )
     parser.add_argument("--name", type=str, default="Ankit", help="Participant Name")
-    parser.add_argument("--duration", type=int, default=25, help="Call duration in seconds")
+    parser.add_argument(
+        "--duration", type=int, default=25, help="Call duration in seconds"
+    )
 
     args = parser.parse_args()
 

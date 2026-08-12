@@ -14,8 +14,8 @@ export function MicErrorModal({ isOpen, onRetry, onClose }: MicErrorModalProps) 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-      <div className="bg-card text-card-foreground border-destructive/30 max-w-md w-full rounded-2xl border p-6 shadow-2xl space-y-5">
+    <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs duration-200">
+      <div className="bg-card text-card-foreground border-destructive/30 w-full max-w-md space-y-5 rounded-2xl border p-6 shadow-2xl">
         <div className="flex items-start justify-between">
           <div className="flex items-center space-x-3">
             <div className="bg-destructive/10 text-destructive rounded-full p-3">
@@ -23,7 +23,9 @@ export function MicErrorModal({ isOpen, onRetry, onClose }: MicErrorModalProps) 
             </div>
             <div>
               <h3 className="text-lg font-bold tracking-tight">Microphone Access Blocked</h3>
-              <p className="text-muted-foreground text-xs">Permission required to talk to assistant</p>
+              <p className="text-muted-foreground text-xs">
+                Permission required to talk to assistant
+              </p>
             </div>
           </div>
           {onClose && (
@@ -36,27 +38,41 @@ export function MicErrorModal({ isOpen, onRetry, onClose }: MicErrorModalProps) 
           )}
         </div>
 
-        <div className="bg-muted/50 rounded-xl p-4 text-xs space-y-2 border border-border/50">
-          <p className="font-semibold text-foreground flex items-center gap-1.5">
-            <AlertTriangle className="size-4 text-amber-500 shrink-0" />
+        <div className="bg-muted/50 border-border/50 space-y-2 rounded-xl border p-4 text-xs">
+          <p className="text-foreground flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="size-4 shrink-0 text-amber-500" />
             How to enable your microphone:
           </p>
-          <ol className="list-decimal list-inside space-y-1.5 text-muted-foreground leading-relaxed pl-1">
+          <ol className="text-muted-foreground list-inside list-decimal space-y-1.5 pl-1 leading-relaxed">
             <li>Look at the address bar at the top of your browser.</li>
             <li>
-              Click the <span className="font-mono bg-muted px-1.5 py-0.5 rounded text-foreground font-semibold">🔒 Lock</span> or <span className="font-mono bg-muted px-1.5 py-0.5 rounded text-foreground font-semibold">⚙️ Settings</span> icon.
+              Click the{' '}
+              <span className="bg-muted text-foreground rounded px-1.5 py-0.5 font-mono font-semibold">
+                🔒 Lock
+              </span>{' '}
+              or{' '}
+              <span className="bg-muted text-foreground rounded px-1.5 py-0.5 font-mono font-semibold">
+                ⚙️ Settings
+              </span>{' '}
+              icon.
             </li>
-            <li>Find <span className="font-semibold text-foreground">Microphone</span> and switch setting to <span className="font-semibold text-emerald-500">Allow</span>.</li>
-            <li>Click the <span className="font-semibold text-foreground">Retry Access</span> button below.</li>
+            <li>
+              Find <span className="text-foreground font-semibold">Microphone</span> and switch
+              setting to <span className="font-semibold text-emerald-500">Allow</span>.
+            </li>
+            <li>
+              Click the <span className="text-foreground font-semibold">Retry Access</span> button
+              below.
+            </li>
           </ol>
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-2">
           <Button
             onClick={onRetry}
-            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium gap-2 rounded-xl"
+            className="w-full gap-2 rounded-xl bg-emerald-600 font-medium text-white hover:bg-emerald-700"
           >
-            <RefreshCw className="size-4 animate-spin-hover" />
+            <RefreshCw className="animate-spin-hover size-4" />
             Retry Microphone Access
           </Button>
         </div>

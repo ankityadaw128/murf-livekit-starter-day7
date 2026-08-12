@@ -13,7 +13,9 @@ def test_lookup_phc_success():
 
 def test_lookup_phc_failure_out_loud():
     """Step 4: Test failure path out loud when location is not in registry."""
-    result = health_data.lookup_phc(location="NonExistentVillageXYZ", district="Unknown")
+    result = health_data.lookup_phc(
+        location="NonExistentVillageXYZ", district="Unknown"
+    )
     assert result["status"] == "not_found"
     assert "spoken_fallback" in result
     # Must speak useful guidance (104 / 108 helpline) out loud
@@ -23,7 +25,9 @@ def test_lookup_phc_failure_out_loud():
 
 def test_triage_symptoms_emergency_red():
     """Step 1: Test emergency red-flag triage classification."""
-    result = health_data.classify_triage(symptoms="sudden severe chest pain and difficulty breathing")
+    result = health_data.classify_triage(
+        symptoms="sudden severe chest pain and difficulty breathing"
+    )
     assert result["triage_level"] == "EMERGENCY (RED)"
     assert result["urgency"] == "immediate"
     assert "108" in result["spoken_summary"]
@@ -32,7 +36,9 @@ def test_triage_symptoms_emergency_red():
 
 def test_triage_symptoms_urgent_yellow():
     """Step 1: Test urgent yellow triage classification."""
-    result = health_data.classify_triage(symptoms="high fever and severe abdominal pain")
+    result = health_data.classify_triage(
+        symptoms="high fever and severe abdominal pain"
+    )
     assert result["triage_level"] == "URGENT (YELLOW)"
     assert result["urgency"] == "within_24_hours"
     assert "Primary Health Centre" in result["spoken_summary"]
@@ -40,6 +46,8 @@ def test_triage_symptoms_urgent_yellow():
 
 def test_triage_symptoms_routine_green():
     """Step 1: Test routine green triage classification."""
-    result = health_data.classify_triage(symptoms="mild cough and runny nose for 2 days")
+    result = health_data.classify_triage(
+        symptoms="mild cough and runny nose for 2 days"
+    )
     assert result["triage_level"] == "ROUTINE (GREEN)"
     assert result["urgency"] == "routine"

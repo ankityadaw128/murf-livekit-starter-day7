@@ -1,10 +1,16 @@
 'use client';
 
 import React from 'react';
-import { Loader2, Mic, Volume2, Sparkles, Radio, PhoneOff } from 'lucide-react';
+import { Loader2, Mic, PhoneOff, Radio, Sparkles, Volume2 } from 'lucide-react';
 import { cn } from '@/lib/shadcn/utils';
 
-export type AgentDisplayState = 'ready' | 'connecting' | 'listening' | 'speaking' | 'thinking' | 'ended';
+export type AgentDisplayState =
+  | 'ready'
+  | 'connecting'
+  | 'listening'
+  | 'speaking'
+  | 'thinking'
+  | 'ended';
 
 interface AgentStatusBannerProps {
   state: AgentDisplayState;
@@ -16,7 +22,7 @@ export function AgentStatusBanner({ state, className }: AgentStatusBannerProps) 
     switch (state) {
       case 'connecting':
         return {
-          label: 'Connecting to Financial Advisor...',
+          label: 'Connecting to Saarthi Health AI...',
           subtext: 'Establishing secure voice stream',
           badgeClass: 'bg-amber-500/15 text-amber-600 border-amber-500/30 dark:text-amber-400',
           icon: <Loader2 className="size-4 animate-spin text-amber-500" />,
@@ -27,26 +33,27 @@ export function AgentStatusBanner({ state, className }: AgentStatusBannerProps) 
         return {
           label: 'Listening to you...',
           subtext: 'Speak into your microphone',
-          badgeClass: 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30 dark:text-emerald-400',
-          icon: <Mic className="size-4 text-emerald-500 animate-pulse" />,
+          badgeClass:
+            'bg-emerald-500/15 text-emerald-600 border-emerald-500/30 dark:text-emerald-400',
+          icon: <Mic className="size-4 animate-pulse text-emerald-500" />,
           animation: 'wave-user',
         };
 
       case 'speaking':
         return {
-          label: 'Agent is speaking (Anisha)',
-          subtext: 'Answering scheme eligibility details',
-          badgeClass: 'bg-blue-500/15 text-blue-600 border-blue-500/30 dark:text-blue-400',
-          icon: <Volume2 className="size-4 text-blue-500 animate-bounce" />,
+          label: 'Saarthi AI is speaking (Anisha)',
+          subtext: 'Providing health access & triage guidance',
+          badgeClass: 'bg-teal-500/15 text-teal-600 border-teal-500/30 dark:text-teal-400',
+          icon: <Volume2 className="size-4 animate-bounce text-teal-500" />,
           animation: 'wave-agent',
         };
 
       case 'thinking':
         return {
-          label: 'Agent is thinking...',
-          subtext: 'Checking eligibility database & facts',
+          label: 'Saarthi AI is analyzing...',
+          subtext: 'Evaluating triage protocols & registry database',
           badgeClass: 'bg-purple-500/15 text-purple-600 border-purple-500/30 dark:text-purple-400',
-          icon: <Sparkles className="size-4 text-purple-500 animate-spin" />,
+          icon: <Sparkles className="size-4 animate-spin text-purple-500" />,
           animation: 'pulse',
         };
 
@@ -64,7 +71,8 @@ export function AgentStatusBanner({ state, className }: AgentStatusBannerProps) 
         return {
           label: 'Ready to Connect',
           subtext: 'Press button below to begin voice call',
-          badgeClass: 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30 dark:text-emerald-400',
+          badgeClass:
+            'bg-emerald-500/15 text-emerald-600 border-emerald-500/30 dark:text-emerald-400',
           icon: <Radio className="size-4 text-emerald-500" />,
           animation: 'none',
         };
@@ -74,30 +82,35 @@ export function AgentStatusBanner({ state, className }: AgentStatusBannerProps) 
   const config = getStatusConfig();
 
   return (
-    <div className={cn('flex flex-col items-center justify-center space-y-2 py-3 px-4', className)}>
-      <div className={cn('flex items-center gap-2.5 px-4 py-2 rounded-full border shadow-xs transition-all duration-300', config.badgeClass)}>
+    <div className={cn('flex flex-col items-center justify-center space-y-2 px-4 py-3', className)}>
+      <div
+        className={cn(
+          'flex items-center gap-2.5 rounded-full border px-4 py-2 shadow-xs transition-all duration-300',
+          config.badgeClass
+        )}
+      >
         {config.icon}
         <span className="text-sm font-semibold tracking-wide">{config.label}</span>
 
         {/* Dynamic Wave Visualizer Bars */}
         {config.animation === 'wave-user' && (
-          <div className="flex items-center gap-1 ml-1.5 h-4">
-            <span className="w-1 bg-emerald-500 h-3 rounded-full animate-bounce [animation-delay:0ms]" />
-            <span className="w-1 bg-emerald-500 h-4 rounded-full animate-bounce [animation-delay:150ms]" />
-            <span className="w-1 bg-emerald-500 h-2 rounded-full animate-bounce [animation-delay:300ms]" />
+          <div className="ml-1.5 flex h-4 items-center gap-1">
+            <span className="h-3 w-1 animate-bounce rounded-full bg-emerald-500 [animation-delay:0ms]" />
+            <span className="h-4 w-1 animate-bounce rounded-full bg-emerald-500 [animation-delay:150ms]" />
+            <span className="h-2 w-1 animate-bounce rounded-full bg-emerald-500 [animation-delay:300ms]" />
           </div>
         )}
 
         {config.animation === 'wave-agent' && (
-          <div className="flex items-center gap-1 ml-1.5 h-4">
-            <span className="w-1 bg-blue-500 h-4 rounded-full animate-bounce [animation-delay:100ms]" />
-            <span className="w-1 bg-blue-500 h-2 rounded-full animate-bounce [animation-delay:250ms]" />
-            <span className="w-1 bg-blue-500 h-3.5 rounded-full animate-bounce [animation-delay:400ms]" />
+          <div className="ml-1.5 flex h-4 items-center gap-1">
+            <span className="h-4 w-1 animate-bounce rounded-full bg-blue-500 [animation-delay:100ms]" />
+            <span className="h-2 w-1 animate-bounce rounded-full bg-blue-500 [animation-delay:250ms]" />
+            <span className="h-3.5 w-1 animate-bounce rounded-full bg-blue-500 [animation-delay:400ms]" />
           </div>
         )}
       </div>
 
-      <p className="text-muted-foreground text-xs font-medium text-center">{config.subtext}</p>
+      <p className="text-muted-foreground text-center text-xs font-medium">{config.subtext}</p>
     </div>
   );
 }

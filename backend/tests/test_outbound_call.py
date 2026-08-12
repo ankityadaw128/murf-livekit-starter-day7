@@ -1,9 +1,9 @@
 import pytest
 from livekit.agents import AgentSession, inference, llm
 
-from agent import Assistant
 import db
 import outbound_caller
+from agent import Assistant
 
 
 def _llm() -> llm.LLM:
@@ -15,7 +15,9 @@ async def expect_assistant_message(result, llm_instance, intent: str):
     while True:
         evt_assert = result.expect.next_event()
         if type(getattr(evt_assert, "_event", None)).__name__ == "ChatMessageEvent":
-            await evt_assert.is_message(role="assistant").judge(llm_instance, intent=intent)
+            await evt_assert.is_message(role="assistant").judge(
+                llm_instance, intent=intent
+            )
             break
 
 

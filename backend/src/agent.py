@@ -3,8 +3,6 @@ import logging
 import os
 
 from dotenv import load_dotenv
-
-load_dotenv(".env.local", override=True)
 from livekit import rtc
 from livekit.agents import (
     Agent,
@@ -18,15 +16,14 @@ from livekit.agents import (
     room_io,
     tokenize,
 )
-from livekit.plugins import deepgram, google, murf, noise_cancellation, openai, silero
+from livekit.plugins import deepgram, google, murf, openai, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 import db
 import health_data
 
+load_dotenv(".env.local", override=True)
 logger = logging.getLogger("agent")
-
-load_dotenv(".env.local")
 
 # Initialize database table on startup
 db.init_db()
@@ -685,12 +682,12 @@ CALLER MEMORY & OPERATIONAL RULES
 
 1. CALLER LOOKUP & RETURNING CALLER GREETING:
    - At the beginning of the interaction, or when given a caller ID / user_id, use the `lookup_caller` function tool to check if there is an existing record for the caller.
-   - If the caller is a returning user (e.g. Ramesh): Greet them warmly by name in their preferred language and reference their previous interaction or schemes checked (e.g., "Namaste Ramesh! Welcome back. Last time we discussed your PM-Kisan scheme eligibility. How can I help you today?").
+   - If the caller is a returning user (e.g. Ramesh): Greet them warmly by name in their preferred language and reference their previous interaction or health checks (e.g., "Namaste Ramesh! Welcome back. Last time we discussed your health triage check and PHC Wagholi details. How can I help you today?").
    - If the caller is new: Greet them politely, ask for their name and preferred language, and assist them.
 
 2. HARD CONSENT RULE — EXPLICIT PERMISSION BEFORE SAVING:
-   - BEFORE saving any facts, scheme checks, or eligibility answers, you MUST explicitly ask the caller for verbal consent.
-   - Example prompt: "May I save your name and scheme eligibility details so I can remember them for our next conversation?"
+   - BEFORE saving any facts or health details, you MUST explicitly ask the caller for verbal consent.
+   - Example prompt: "May I save your name and health check details so I can remember them for our next conversation?"
    - ONLY call the `save_caller_info` function tool if the user explicitly agrees (e.g., "Yes", "Sure", "Go ahead", "Okay").
    - If the user says NO or declines, do NOT call `save_caller_info`. Respect their decision immediately.
 
@@ -722,6 +719,38 @@ When placing or initiating an OUTBOUND call (such as a medication/vaccination re
    - Confirm politely: "I have unsubscribed your number from future outbound calls. Have a good day!"
 
 ==================================================
+31. HUMAN HELP & ESCALATION PROTOCOL
+==================================================
+
+As a Voice AI agent, you must NOT try to solve every problem on your own. You must recognize when and how to ask a human for help.
+
+1. TWO REASONS FOR HUMAN HELP:
+   - Reason 1 (Red-Flag / High-Risk Triage): The caller describes severe, sudden, or red-flag health symptoms (e.g. severe chest pain, shortness of breath, stroke signs, loss of consciousness, severe head injury) or requires urgent medical intervention.
+   - Reason 2 (Diagnosis / Prescription Request or Explicit Human Doctor Ask): The caller asks for a formal medical diagnosis, prescription medication recommendation, complex specialist consultation, or explicitly asks to speak with a human doctor, nurse, or care manager.
+
+2. ASK BEFORE SHARING (CONSENT REQUIREMENT):
+   - BEFORE creating a human support ticket using `create_escalation`, you MUST inform the caller what information you want to send and ask for their explicit permission.
+   - Example prompt: "I can create a human support request for a doctor or care manager to follow up with you. I will share your name, symptoms, urgency level, and phone number with our health care team. Do I have your permission to submit this request?"
+   - ONLY call the `create_escalation` tool if the caller explicitly agrees (e.g., "Yes", "Sure", "Go ahead", "Please do", "Okay").
+   - IF THE CALLER SAYS NO OR DECLINES: Do NOT call `create_escalation`. Acknowledge politely and remind them of immediate local emergency options (like calling 108).
+
+3. SHORT SUMMARY FOR THE HUMAN:
+   - When calling `create_escalation`, provide ONLY concise and useful details:
+     * Who needs help (Caller Name, Contact Phone/User ID)
+     * What happened (Brief symptom or request summary)
+     * What the agent already checked (Triage level, nearest PHC searched, facts)
+     * How urgent it is (Critical/Emergency, Urgent, Routine)
+     * The caller's language and preferred follow-up method (Phone call, SMS, WhatsApp)
+   - Do NOT send the full conversation transcript.
+   - Do NOT include passwords, OTPs, PINs, bank account numbers, or sensitive financial identifiers.
+
+4. CLEAR NEXT STEP & REFERENCE ID:
+   - After `create_escalation` completes, state the generated Reference ID (e.g., ESC-2026-8492) clearly to the caller.
+   - Explain what will happen next: A healthcare manager or nurse will review the request and call them back via their preferred follow-up method within 24 hours.
+   - Do NOT promise that a human will reply immediately.
+   - Remind them to contact local emergency services at 108 if their symptoms worsen.
+
+==================================================
 """
 
 
@@ -745,7 +774,7 @@ class Assistant(Agent):
             f"Found caller record for '{user_id}':\n"
             f"- Name: {caller['name']}\n"
             f"- Language Preference: {caller['language_preference']}\n"
-            f"- Schemes & Eligibility Facts: {caller['facts']}\n"
+            f"- Health History & Triage Facts: {caller['facts']}\n"
             f"- Last Interaction: {caller['last_interaction']}"
         )
 
@@ -758,7 +787,7 @@ class Assistant(Agent):
         language_preference: str,
         facts_json: str = "{}",
     ) -> str:
-        """Saves or updates facts about a caller (such as schemes checked, eligibility answers, occupation).
+        """Saves or updates health facts about a caller (such as reported symptoms, triage level, vaccination reminders, PHC searched).
 
         IMPORTANT: ONLY call this tool AFTER the caller has explicitly given verbal consent/permission to save their details!
 
@@ -766,7 +795,7 @@ class Assistant(Agent):
             user_id: The caller's unique identifier or phone number.
             name: The caller's name (e.g., 'Ramesh').
             language_preference: Preferred language (e.g., 'English', 'Hindi').
-            facts_json: JSON string or text summary of facts regarding schemes checked, eligibility answers, or farming/employment context (e.g. '{"scheme": "PM-Kisan"}'). DO NOT include bank account or ID numbers.
+            facts_json: JSON string or text summary of facts regarding health checks, triage results, or PHC lookup context (e.g. '{"triage": "URGENT", "phc": "Wagholi"}'). DO NOT include bank account or ID numbers.
         """
         parsed_facts = {}
         if isinstance(facts_json, str):
@@ -779,7 +808,9 @@ class Assistant(Agent):
         elif isinstance(facts_json, dict):
             parsed_facts = facts_json
 
-        logger.info(f"Saving caller info for {user_id} ({name}) with facts: {parsed_facts}")
+        logger.info(
+            f"Saving caller info for {user_id} ({name}) with facts: {parsed_facts}"
+        )
         saved = db.save_caller(
             user_id=user_id,
             name=name,
@@ -806,7 +837,9 @@ class Assistant(Agent):
             location: The village, town, area, or city name specified by the user (e.g. 'Wagholi', 'Sanganer', 'Kengeri', 'Pune').
             district: The district or state if mentioned (e.g. 'Pune', 'Jaipur', 'Lucknow').
         """
-        logger.info(f"Looking up nearest PHC for location='{location}', district='{district}'")
+        logger.info(
+            f"Looking up nearest PHC for location='{location}', district='{district}'"
+        )
         res = health_data.lookup_phc(location=location, district=district)
         if res["status"] == "not_found":
             return res["spoken_fallback"]
@@ -827,7 +860,9 @@ class Assistant(Agent):
             symptoms: Description of symptoms experienced by the user (e.g. 'high fever with shivering', 'sudden chest pain', 'mild cough for 2 days').
             duration: Optional duration of symptoms if mentioned (e.g. '2 days', 'since this morning').
         """
-        logger.info(f"Classifying triage level for symptoms='{symptoms}', duration='{duration}'")
+        logger.info(
+            f"Classifying triage level for symptoms='{symptoms}', duration='{duration}'"
+        )
         res = health_data.classify_triage(symptoms=symptoms, duration=duration)
         return res["spoken_summary"]
 
@@ -851,6 +886,56 @@ class Assistant(Agent):
             f"Opt-out status saved."
         )
 
+    @function_tool
+    async def create_escalation(
+        self,
+        context: RunContext,
+        user_id: str,
+        caller_name: str,
+        contact_info: str,
+        reason: str,
+        symptoms_summary: str,
+        agent_checks: str,
+        urgency: str = "Urgent",
+        language: str = "English",
+        preferred_followup: str = "Phone Call",
+    ) -> str:
+        """Creates a human escalation support ticket for a doctor, nurse, or care manager follow-up.
+
+        IMPORTANT: ONLY call this tool AFTER the caller has explicitly given verbal permission to share their details!
+
+        Args:
+            user_id: The caller's unique identifier or phone number.
+            caller_name: The caller's name (e.g., 'Ramesh').
+            contact_info: The caller's phone number or preferred contact info.
+            reason: Primary reason for escalation (e.g., 'Red-Flag Symptoms' or 'Diagnosis Request').
+            symptoms_summary: Concise description of symptoms or user's request (DO NOT include passwords, PINs, or financial account numbers).
+            agent_checks: Brief summary of what the agent already checked (e.g., 'Triage result: EMERGENCY RED, advised 108 ambulance').
+            urgency: Urgency level ('Critical/Emergency', 'Urgent', or 'Routine').
+            language: Caller's spoken language (e.g., 'Hindi', 'English').
+            preferred_followup: Preferred follow-up method (e.g., 'Phone Call', 'SMS', 'WhatsApp').
+        """
+        logger.info(
+            f"Creating human escalation for {caller_name} ({user_id}) - Reason: {reason}"
+        )
+        res = db.create_escalation_record(
+            user_id=user_id,
+            caller_name=caller_name,
+            contact_info=contact_info,
+            reason=reason,
+            symptoms_summary=symptoms_summary,
+            agent_checks=agent_checks,
+            urgency=urgency,
+            language=language,
+            preferred_followup=preferred_followup,
+        )
+        return (
+            f"Human escalation request successfully created with Reference ID: {res['escalation_id']}. "
+            f"Inform the caller of reference ID '{res['escalation_id']}' and explain that a member of our healthcare "
+            f"team will review their request and contact them via {res['preferred_followup']} within 24 hours. "
+            f"Remind them to call 108 immediately if symptoms worsen."
+        )
+
 
 AGENT_NAME = os.getenv("AGENT_NAME", "saarthi-ai")
 server = AgentServer()
@@ -872,7 +957,7 @@ server.setup_fnc = prewarm
 AGENT_NAME = os.getenv("AGENT_NAME", "saarthi-ai")
 
 
-@server.rtc_session()
+@server.rtc_session(agent_name=AGENT_NAME)
 async def my_agent(ctx: JobContext):
     # Logging setup
     ctx.log_context_fields = {
@@ -880,7 +965,9 @@ async def my_agent(ctx: JobContext):
     }
 
     # Choose STT provider (OpenAI Whisper or Deepgram)
-    stt_provider = os.getenv("STT_PROVIDER", "openai" if os.getenv("OPENAI_API_KEY") else "deepgram")
+    stt_provider = os.getenv(
+        "STT_PROVIDER", "openai" if os.getenv("OPENAI_API_KEY") else "deepgram"
+    )
     if stt_provider == "openai" and os.getenv("OPENAI_API_KEY"):
         stt_impl = openai.STT(model="whisper-1")
     else:
@@ -920,31 +1007,77 @@ async def my_agent(ctx: JobContext):
     def _on_user_stopped_speaking():
         logger.info("[AgentSession] User stopped speaking on audio stream")
 
+    @session.on("user_input_transcribed")
+    def _on_user_input_transcribed(ev):
+        if getattr(ev, "is_final", False) and getattr(ev, "transcript", "").strip():
+            logger.info(f"[DB Save] User transcript: {ev.transcript}")
+            db.save_conversation_turn(
+                session_id=ctx.room.name,
+                role="user",
+                message=ev.transcript,
+                user_id=participant.identity if participant else "anonymous",
+            )
+
+    @session.on("conversation_item_added")
+    def _on_conversation_item_added(ev):
+        item = getattr(ev, "item", None)
+        if item:
+            role = getattr(item, "role", None)
+            text = ""
+            content = getattr(item, "content", "")
+            if isinstance(content, str):
+                text = content
+            elif isinstance(content, list):
+                text = " ".join([str(c) for c in content if str(c)])
+
+            if text.strip() and role in ["user", "assistant"]:
+                logger.info(f"[DB Save] {role}: {text}")
+                db.save_conversation_turn(
+                    session_id=ctx.room.name,
+                    role=role,
+                    message=text,
+                    user_id=participant.identity if participant else "anonymous",
+                )
+
     # Join room and connect to user
     await ctx.connect()
 
     # Safely obtain participant without hanging race condition
     participant = None
     if ctx.room.remote_participants:
-        participant = list(ctx.room.remote_participants.values())[0]
-        logger.info(f"Existing participant found in room: {participant.identity} (Kind: {participant.kind})")
+        participant = next(iter(ctx.room.remote_participants.values()))
+        logger.info(
+            f"Existing participant found in room: {participant.identity} (Kind: {participant.kind})"
+        )
     else:
         logger.info("Agent connected to room. Waiting for participant...")
         try:
             import asyncio
-            participant = await asyncio.wait_for(ctx.wait_for_participant(), timeout=8.0)
-            logger.info(f"Participant connected to room: {participant.identity} (Kind: {participant.kind})")
+
+            participant = await asyncio.wait_for(
+                ctx.wait_for_participant(), timeout=8.0
+            )
+            logger.info(
+                f"Participant connected to room: {participant.identity} (Kind: {participant.kind})"
+            )
         except asyncio.TimeoutError:
             if ctx.room.remote_participants:
-                participant = list(ctx.room.remote_participants.values())[0]
-                logger.info(f"Participant resolved after timeout check: {participant.identity}")
+                participant = next(iter(ctx.room.remote_participants.values()))
+                logger.info(
+                    f"Participant resolved after timeout check: {participant.identity}"
+                )
             else:
-                logger.warning("No remote participant joined within 8s. Proceeding with session.")
+                logger.warning(
+                    "No remote participant joined within 8s. Proceeding with session."
+                )
 
-    is_sip = (participant and participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP) or "outbound" in ctx.room.name
+    is_sip = (
+        participant and participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP
+    ) or "outbound" in ctx.room.name
     if is_sip:
         logger.info("SIP participant detected. Audio pipeline ready.")
         import asyncio
+
         await asyncio.sleep(1.0)
 
     # Check for outbound call metadata in room or job context
@@ -955,7 +1088,9 @@ async def my_agent(ctx: JobContext):
         except Exception:
             room_metadata = {}
 
-    patient_name = room_metadata.get("patient_name", participant.name if participant else "there")
+    patient_name = room_metadata.get(
+        "patient_name", participant.name if participant else "there"
+    )
     use_case = room_metadata.get("use_case", "medication_reminder")
     reason = room_metadata.get("reason", "routine health check-in")
 

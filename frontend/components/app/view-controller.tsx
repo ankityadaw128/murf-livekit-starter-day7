@@ -1,15 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
 import { AnimatePresence, motion } from 'motion/react';
-import { useSessionContext, useAgent } from '@livekit/components-react';
+import { useAgent, useSessionContext } from '@livekit/components-react';
 import type { AppConfig } from '@/app-config';
 import { AgentSessionView_01 } from '@/components/agents-ui/blocks/agent-session-view-01';
-import { FinancialWelcomeView } from '@/components/app/financial-welcome-view';
-import { AgentStatusBanner, type AgentDisplayState } from '@/components/app/agent-status-banner';
+import { type AgentDisplayState, AgentStatusBanner } from '@/components/app/agent-status-banner';
+import { HealthWelcomeView } from '@/components/app/health-welcome-view';
 
-const MotionWelcomeView = motion.create(FinancialWelcomeView);
+const MotionWelcomeView = motion.create(HealthWelcomeView);
 const MotionSessionView = motion.create(AgentSessionView_01);
 
 const VIEW_MOTION_PROPS = {
@@ -23,6 +23,16 @@ const VIEW_MOTION_PROPS = {
   transition: { duration: 0.4, ease: 'easeOut' },
 };
 
+function formatDuration(seconds: number): string {
+  if (!seconds || seconds <= 0) return '00:05';
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  if (mins === 0) {
+    return `${secs} sec`;
+  }
+  return `${mins} min ${secs} sec`;
+}
+
 interface ViewControllerProps {
   appConfig: AppConfig;
 }
@@ -34,12 +44,19 @@ export function ViewController({ appConfig }: ViewControllerProps) {
 
   // Track if user has connected at least once to determine "Call Ended" state vs "Ready" state
   const [hasConnectedOnce, setHasConnectedOnce] = useState(false);
+  const [connectStartTime, setConnectStartTime] = useState<number | null>(null);
+  const [lastCallDuration, setLastCallDuration] = useState<string | null>(null);
 
   useEffect(() => {
     if (isConnected) {
       setHasConnectedOnce(true);
+      setConnectStartTime((prev) => (prev === null ? Date.now() : prev));
+    } else if (connectStartTime !== null) {
+      const elapsedSeconds = Math.max(1, Math.round((Date.now() - connectStartTime) / 1000));
+      setLastCallDuration(formatDuration(elapsedSeconds));
+      setConnectStartTime(null);
     }
-  }, [isConnected]);
+  }, [isConnected, connectStartTime]);
 
   // Compute active agent state for banner display
   const getActiveDisplayState = (): AgentDisplayState => {
@@ -65,21 +82,22 @@ export function ViewController({ appConfig }: ViewControllerProps) {
         <MotionWelcomeView
           key="welcome"
           {...VIEW_MOTION_PROPS}
-          startButtonText={appConfig.startButtonText || 'Connect to Financial Advisor'}
+          startButtonText={appConfig.startButtonText || 'Connect to Saarthi Health AI'}
           onStartCall={start}
           isCallEnded={hasConnectedOnce}
           onRestartCall={start}
+          callDuration={lastCallDuration || undefined}
         />
       )}
 
       {/* Active Session View (State 2: Connecting, State 3: Listening, State 4: Speaking) */}
       {isConnected && (
-        <div className="fixed inset-0 z-10 flex flex-col bg-background">
+        <div className="bg-background fixed inset-0 z-10 flex flex-col">
           {/* Top Status Banner highlighting Agent State & Speaker */}
-          <div className="absolute top-4 left-0 right-0 z-50 pointer-events-none flex justify-center">
+          <div className="pointer-events-none absolute top-4 right-0 left-0 z-50 flex justify-center">
             <AgentStatusBanner
               state={currentDisplayState}
-              className="bg-background/90 backdrop-blur-md border border-border/60 shadow-lg rounded-2xl pointer-events-auto"
+              className="bg-background/90 border-border/60 pointer-events-auto rounded-2xl border shadow-lg backdrop-blur-md"
             />
           </div>
 

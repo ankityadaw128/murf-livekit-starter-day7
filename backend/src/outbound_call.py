@@ -10,15 +10,16 @@ import argparse
 import json
 import logging
 import os
-import sys
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 from dotenv import load_dotenv
 
 load_dotenv(".env.local", override=True)
 
 logger = logging.getLogger("outbound_call")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 
 
 def prepare_outbound_metadata(
@@ -26,7 +27,7 @@ def prepare_outbound_metadata(
     use_case: str = "medication_reminder",
     details: str = "",
     phone_number: str = "",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Builds standardized outbound call metadata payload.
 
     Use Case types supported:
@@ -34,10 +35,16 @@ def prepare_outbound_metadata(
     - 'triage_followup': Follow-up after a recent urgent triage escalation.
     """
     if use_case == "medication_reminder":
-        default_details = details or "Polio and DPT booster vaccination scheduled for tomorrow at 10:00 AM at your local PHC."
+        default_details = (
+            details
+            or "Polio and DPT booster vaccination scheduled for tomorrow at 10:00 AM at your local PHC."
+        )
         reason = f"Medication and Vaccination Reminder: {default_details}"
     elif use_case == "triage_followup":
-        default_details = details or "Follow-up after reported chest pain and high fever during yesterday's triage consultation."
+        default_details = (
+            details
+            or "Follow-up after reported chest pain and high fever during yesterday's triage consultation."
+        )
         reason = f"Triage Escalation Follow-up: {default_details}"
     else:
         reason = details or "Routine Health Access follow-up"
@@ -48,7 +55,8 @@ def prepare_outbound_metadata(
         "patient_name": patient_name,
         "phone_number": phone_number,
         "reason": reason,
-        "details": details or (default_details if 'default_details' in locals() else reason),
+        "details": details
+        or (default_details if "default_details" in locals() else reason),
         "opt_out_instruction": "Say 'stop calling' or 'unsubscribe' at any time to disable future reminders.",
     }
 
@@ -59,7 +67,7 @@ def dispatch_outbound_call(
     patient_name: str = "Valued Patient",
     details: str = "",
     sip_uri: Optional[str] = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Dispatches an outbound call using Twilio, LiveKit SIP, or LiveKit Room dispatch."""
     metadata = prepare_outbound_metadata(
         patient_name=patient_name,
@@ -83,12 +91,12 @@ def dispatch_outbound_call(
             from twilio.rest import Client
 
             client = Client(twilio_account_sid, twilio_auth_token)
-            logger.info(f"Initiating Twilio outbound call to {phone_number} from {twilio_phone_number}...")
+            logger.info(
+                f"Initiating Twilio outbound call to {phone_number} from {twilio_phone_number}..."
+            )
 
             livekit_sip_domain = os.getenv("LIVEKIT_SIP_DOMAIN", "sip.livekit.cloud")
-            twiml_content = (
-                f'<Response><Dial><Sip>sip:{phone_number}@{livekit_sip_domain}</Sip></Dial></Response>'
-            )
+            twiml_content = f"<Response><Dial><Sip>sip:{phone_number}@{livekit_sip_domain}</Sip></Dial></Response>"
 
             call = client.calls.create(
                 to=phone_number,
@@ -104,17 +112,30 @@ def dispatch_outbound_call(
                 "metadata": metadata,
             }
         except Exception as e:
-            logger.warning(f"Twilio dispatch note ({e}). Falling back to LiveKit SIP / Simulation...")
+            logger.warning(
+                f"Twilio dispatch note ({e}). Falling back to LiveKit SIP / Simulation..."
+            )
 
     # Mode 2: LiveKit SIP Outbound Client (Linphone or SIP Trunking)
     if livekit_api_key and livekit_api_secret and (sip_trunk_id or sip_uri):
         try:
             import asyncio
-            from livekit.api import CreateRoomRequest, CreateSIPParticipantRequest, LiveKitAPI
-
             import time
-            target_address = sip_uri or os.getenv("LINPHONE_SIP_URI", "sip:ankityadav763@sip.linphone.org")
-            clean_sip_to = target_address.replace("sip:", "").split("@")[0] if ("@" in target_address or "sip:" in target_address) else target_address
+
+            from livekit.api import (
+                CreateRoomRequest,
+                CreateSIPParticipantRequest,
+                LiveKitAPI,
+            )
+
+            target_address = sip_uri or os.getenv(
+                "LINPHONE_SIP_URI", "sip:ankityadav763@sip.linphone.org"
+            )
+            clean_sip_to = (
+                target_address.replace("sip:", "").split("@")[0]
+                if ("@" in target_address or "sip:" in target_address)
+                else target_address
+            )
             room_name = f"outbound_call_{int(time.time())}"
 
             req = CreateSIPParticipantRequest(
@@ -124,12 +145,22 @@ def dispatch_outbound_call(
                 participant_identity=f"sip_patient_{patient_name.lower().replace(' ', '_')}",
                 participant_name=patient_name,
             )
-            logger.info(f"Initiating LiveKit SIP Outbound Participant to {target_address} in room '{room_name}'...")
+            logger.info(
+                f"Initiating LiveKit SIP Outbound Participant to {target_address} in room '{room_name}'..."
+            )
 
             async def _run_sip_dispatch():
-                async with LiveKitAPI(url=livekit_url, api_key=livekit_api_key, api_secret=livekit_api_secret) as api:
+                async with LiveKitAPI(
+                    url=livekit_url,
+                    api_key=livekit_api_key,
+                    api_secret=livekit_api_secret,
+                ) as api:
                     try:
-                        await api.room.create_room(CreateRoomRequest(name=room_name, metadata=json.dumps(metadata)))
+                        await api.room.create_room(
+                            CreateRoomRequest(
+                                name=room_name, metadata=json.dumps(metadata)
+                            )
+                        )
                     except Exception as err:
                         logger.debug(f"Room creation note: {err}")
                     return await api.sip.create_sip_participant(req)
@@ -141,28 +172,41 @@ def dispatch_outbound_call(
                 "telephony_provider": "livekit_sip",
                 "room_name": room_name,
                 "target_address": target_address,
-                "sip_participant_id": getattr(sip_participant, "sip_participant_id", "created"),
+                "sip_participant_id": getattr(
+                    sip_participant, "sip_participant_id", "created"
+                ),
                 "metadata": metadata,
             }
         except Exception as e:
-            logger.warning(f"LiveKit SIP dispatch note ({e}). Returning outbound metadata payload...")
+            logger.warning(
+                f"LiveKit SIP dispatch note ({e}). Returning outbound metadata payload..."
+            )
 
     # Mode 3: Simulation / Fallback Mode (Linphone / Browser Outbound Room)
     room_name = f"outbound_health_room_{patient_name.lower().replace(' ', '_')}"
-    logger.info(f"Dispatched outbound call simulation room '{room_name}' for patient '{patient_name}'.")
+    logger.info(
+        f"Dispatched outbound call simulation room '{room_name}' for patient '{patient_name}'."
+    )
     return {
         "status": "success",
         "telephony_provider": "simulation_room",
         "room_name": room_name,
         "phone_number": phone_number,
-        "sip_uri": sip_uri or os.getenv("LINPHONE_SIP_URI", f"sip:{patient_name.lower()}@sip.linphone.org"),
+        "sip_uri": sip_uri
+        or os.getenv(
+            "LINPHONE_SIP_URI", f"sip:{patient_name.lower()}@sip.linphone.org"
+        ),
         "metadata": metadata,
     }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Saarthi AI Outbound Telephony Dispatcher")
-    parser.add_argument("--phone", "--to", type=str, default="+919876543210", help="Target phone number")
+    parser = argparse.ArgumentParser(
+        description="Saarthi AI Outbound Telephony Dispatcher"
+    )
+    parser.add_argument(
+        "--phone", "--to", type=str, default="+919876543210", help="Target phone number"
+    )
     parser.add_argument(
         "--use-case",
         type=str,
@@ -171,8 +215,12 @@ def main():
         help="Outbound use case",
     )
     parser.add_argument("--name", type=str, default="Ankit", help="Patient name")
-    parser.add_argument("--details", type=str, default="", help="Custom call details / instructions")
-    parser.add_argument("--sip-uri", type=str, default=None, help="Optional Linphone or SIP URI")
+    parser.add_argument(
+        "--details", type=str, default="", help="Custom call details / instructions"
+    )
+    parser.add_argument(
+        "--sip-uri", type=str, default=None, help="Optional Linphone or SIP URI"
+    )
 
     args = parser.parse_args()
 
